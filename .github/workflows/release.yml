@@ -1,0 +1,29 @@
+# Builds Corners from this repository's source whenever a version tag is
+# pushed (for example v1.0.0) and attaches Corners.zip to a GitHub release.
+# The app is signed to run locally, so no Apple developer account is involved.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build a universal app
+        run: |
+          xcodebuild -project Corners.xcodeproj -scheme Corners -configuration Release \
+            -derivedDataPath build ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO \
+            MARKETING_VERSION="${GITHUB_REF_NAME#v}" build
+          ditto -c -k --keepParent build/Build/Products/Release/Corners.app Corners.zip
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" Corners.zip --title "Corners ${GITHUB_REF_NAME#v}" --generate-notes

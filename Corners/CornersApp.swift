@@ -41,12 +41,13 @@ struct Preset: Identifiable, Equatable {
     /// `nil` removes the keys, so macOS picks its own radius.
     let radius: Double?
     var id: String { name }
+    var value: Double { radius ?? CornerStore.systemRadius }
 
     static let all = [
         Preset(name: "Square", detail: "No rounding at all", radius: 0),
         Preset(name: "Sequoia", detail: "Like macOS 15 and earlier", radius: 10),
         Preset(name: "Default", detail: "Whatever this macOS picks", radius: nil),
-        Preset(name: "Tahoe", detail: "Like macOS 26, concentric with round buttons", radius: 26),
+        Preset(name: "Tahoe", detail: "Like macOS 26, in step with round buttons", radius: 26),
     ]
 }
 
@@ -59,7 +60,6 @@ final class CornerStore {
 
     /// The radius being chosen; `nil` means the system default.
     var draft: Double?
-    var includesPanels = true
     private(set) var active: Double?
     private(set) var activePanels: Double?
     private(set) var staleApps: [NSRunningApplication] = []
@@ -72,7 +72,10 @@ final class CornerStore {
     init() {
         reload()
         draft = active
-        includesPanels = active == nil || activePanels != nil
+        #if DEBUG
+        // `-previewRadius 10` starts with that radius chosen, for screenshots.
+        if UserDefaults.standard.object(forKey: "previewRadius") != nil { choose(UserDefaults.standard.double(forKey: "previewRadius")) }
+        #endif
 
         let workspace = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
@@ -88,7 +91,8 @@ final class CornerStore {
 
     var shownRadius: Double { draft ?? Self.systemRadius }
     var hasApplied: Bool { appliedAt != nil }
-    var hasChanges: Bool { draft != active || (draft != nil && includesPanels != (activePanels != nil)) }
+    /// Panels always follow windows, so a mismatch left by `defaults` counts as a change.
+    var hasChanges: Bool { draft != active || activePanels != active }
     var selectedPreset: Preset? { Preset.all.first { normalized($0.radius) == draft } }
     var activeLabel: String { active.map { "Active: \(Int($0)) pt" } ?? "Active: Default" }
 
@@ -105,7 +109,7 @@ final class CornerStore {
 
     func apply() {
         write("NSConvolutionOverride1", draft)
-        write("NSConvolutionOverride2", includesPanels ? draft : nil)
+        write("NSConvolutionOverride2", draft)
         appliedAt = Date()
         reload()
     }
